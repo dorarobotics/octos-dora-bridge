@@ -56,12 +56,13 @@ navigation interface.
 
 - **Go somewhere:** `POST /tools/vendor.dora_nav.base.go_to_named` with `{"args":{"name":"kitchen"}}`.
 - **Where am I:** `POST /tools/vendor.dora_nav.localization.get_pose` with `{"args":{}}`.
+- **Did it arrive:** `POST /tools/get_state` with `{"args":{}}`, then read `data.stream.nav_status` (`ACTIVE` while driving, then `SUCCEEDED`, `ABORTED` or `CANCELED`). Poll it every second or so.
 - **Stop:** `POST /tools/vendor.dora_nav.base.stop`. `robot.estop` is a full emergency stop: the base stays stopped until a person at the robot releases it.
 
 ## Quirks
 
 - **Arming happens at the robot, not here.** Dora Nav takes goals only while its safety gate is armed, and only a person at the robot can arm it or release an e-stop. A goal while it is not armed fails with `VENDOR_ERROR`, `data.dora_nav_result: "not_armed"`: ask the operator to arm the robot. (The sim's `toy_sim` starts armed.)
-- **Status updates are asynchronous.** Watch the `state` stream: `nav_status` goes `ACTIVE` → `SUCCEEDED`, or `ABORTED` (the reason, e.g. `no_path`, is in `dora_nav.goal.reason`), or `CANCELED`. `state.dora_nav` also says whether Dora Nav is connected, armed and e-stopped.
+- **Status updates are asynchronous.** Watch the `state` stream (the `get_state` tool returns its latest message under `data.stream`): `nav_status` goes `ACTIVE` → `SUCCEEDED`, or `ABORTED` (the reason, e.g. `no_path`, is in `dora_nav.goal.reason`), or `CANCELED`. `state.dora_nav` also says whether Dora Nav is connected, armed and e-stopped.
 - **No velocity commands, no obstacle list.** There is no `set_velocity` or `get_obstacles`: Dora Nav plans around obstacles itself. Manual driving belongs to the robot vendor's own tools.
 - **Maps live in Dora Nav, not this node.** On real hardware the map belongs to Dora Nav's site; nav-base only sends goals and reads Dora Nav's status. In sim, `toy_sim` stands in for Dora Nav — no map file is needed. The node reads `WAYPOINTS_PATH` (default `load_path.yml`) and only for `go_to_named`. `NAV_FAKE_MAP=1` is a preflight bypass (lets `init` start without a `load_path.yml` present) — the node does not consume it.
 

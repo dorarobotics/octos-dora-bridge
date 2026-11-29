@@ -156,7 +156,7 @@ octos chat
 
 > `go_to_pose`/`go_to_named` return OK once Dora Nav (here `toy_sim`) **accepted** the
 > goal, not when the base **arrives** — watch the `state` stream for `nav_status`
-> (`ACTIVE` → `SUCCEEDED`).
+> (`ACTIVE` → `SUCCEEDED`): `get_state` returns it as `data.stream.nav_status`.
 
 ---
 
