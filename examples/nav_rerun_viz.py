@@ -9,8 +9,10 @@ Spawns a rerun viewer (matching dora-nav's python/rerun_viz_node.py convention,
   - blue box:     the robot body + a heading arrow
   - text log:     nav_status / estop banner
 
-It subscribes to the same streams nav_base exchanges with the toy sim, so what
-you see is exactly what the nav-base verbs drove over octos HTTP.
+It subscribes to the toy sim's streams (pose, goal, obstacles, status) and
+nav_base's safety events, so what you see is exactly what the nav-base verbs drove
+over octos HTTP (nav-base reaches the toy sim through Dora Nav's navigation
+interface, as it would reach Dora Nav).
 """
 from __future__ import annotations
 

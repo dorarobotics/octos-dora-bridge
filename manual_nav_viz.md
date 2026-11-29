@@ -18,9 +18,9 @@ Boots: toy sim + **matplotlib viewer** + `nav_base` node + octos bridge on
 nav_demo_loop.py ──HTTP POST /tools/<verb> :8769──► octos bridge
         │                                               │ cmd_request (dora)
         ▼                                               ▼
-   (waypoints)                                      nav_base node ──goal/cmd_vel──► toy_sim
-                                                        ▲ pose/status/obstacles ──┘
-   nav_mpl_viz.py (matplotlib window on :0) ◄── pose/obstacles/status/goal/safety
+   (waypoints)                                      nav_base node ──UDP :9999──► toy_sim
+                                     (Dora Nav's navigation interface v1: goal / cancel / status)
+   nav_mpl_viz.py (matplotlib window on :0) ◄── pose/obstacles/status/goal (toy_sim), safety (nav_base)
 ```
 
 > **Why matplotlib, not rerun:** rerun's GL viewer renders via software
@@ -101,10 +101,7 @@ nodes:
     env: { TOY_SIM_DT: "0.05", DISPLAY: ":0" }
     inputs:
       tick: dora/timer/millis/50
-      goal: nav_base/dora_nav_goal
-      cancel: nav_base/dora_nav_cancel
-      cmd_vel: nav_base/dora_nav_cmd_vel
-    outputs: [pose, status, obstacles]
+    outputs: [pose, status, obstacles, goal]
 
   - id: nav_base
     path: ./venv-python
@@ -116,10 +113,7 @@ nodes:
       LOG_LEVEL: INFO
     inputs:
       cmd_request: bridge/cmd_request
-      dora_nav_pose: toy_sim/pose
-      dora_nav_status: toy_sim/status
-      dora_nav_obstacles: toy_sim/obstacles
-    outputs: [cmd_response, capabilities, state, safety_event, dora_nav_goal, dora_nav_cancel, dora_nav_cmd_vel]
+    outputs: [cmd_response, capabilities, state, safety_event]
 
   - id: rerun_viz
     path: ./venv-python
@@ -129,7 +123,7 @@ nodes:
       pose: toy_sim/pose
       obstacles: toy_sim/obstacles
       status: toy_sim/status
-      goal: nav_base/dora_nav_goal
+      goal: toy_sim/goal
       safety_event: nav_base/safety_event
     outputs: [ready]
 
@@ -242,16 +236,15 @@ curl -s -X POST "$BRIDGE_URL/tools/vendor.dora_nav.base.go_to_named" \
 curl -s -X POST "$BRIDGE_URL/tools/vendor.dora_nav.base.stop" \
      -H 'content-type: application/json' -d '{"args":{}}'
 
-# read current pose / obstacles
+# read the current pose
 curl -s -X POST "$BRIDGE_URL/tools/vendor.dora_nav.localization.get_pose" \
-     -H 'content-type: application/json' -d '{"args":{}}'
-curl -s -X POST "$BRIDGE_URL/tools/vendor.dora_nav.map.get_obstacles" \
      -H 'content-type: application/json' -d '{"args":{}}'
 ```
 
-Full verb set: `vendor.dora_nav.base.{go_to_pose, go_to_named, set_velocity, stop}`,
-`vendor.dora_nav.localization.get_pose`, `vendor.dora_nav.map.get_obstacles`, plus
-the common `robot.{heartbeat, estop, release_control, get_capabilities}`.
+Full verb set (nav-base 0.2+): `vendor.dora_nav.base.{go_to_pose, go_to_named, stop}`,
+`vendor.dora_nav.localization.{get_pose, set_initial_pose}`, plus the common
+`robot.{heartbeat, estop, release_control, get_capabilities}`. `robot.estop` latches the
+toy sim's e-stop as it would Dora Nav's: restart the dataflow to clear it.
 
 ---
 

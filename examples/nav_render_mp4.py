@@ -2,10 +2,12 @@
 """Offline MP4 renderer for the nav-base toy-sim demo — no display, no dora, no rerun.
 
 The live viewer (examples/nav_rerun_viz.py) needs an X display and the running
-dora-0.2.1 dataflow. This script reproduces the SAME top-down scene headlessly:
+nav-base dataflow. This script reproduces the SAME top-down scene headlessly:
 it drives the pure `ToySim` kinematics through the same scripted sequence as
-examples/nav_demo_driver.py (go to A/B/C, spin in place, stop, head to origin,
-then ESTOP) and renders each frame with Pillow, piping raw RGB to ffmpeg → MP4.
+examples/nav_demo_driver.py (go to A/B/C, turn around in place with a yaw goal,
+stop, head to origin, then ESTOP) and renders each frame with Pillow, piping raw
+RGB to ffmpeg → MP4. The status line shows Dora Nav's goal state as nav-base
+reports it in `state.nav_status` (ACTIVE, SUCCEEDED, CANCELED).
 
 Visual vocabulary matches nav_rerun_viz.py:
   - grey circles : static obstacles
@@ -82,7 +84,7 @@ def _robot_corners(x: float, y: float, theta: float):
     return pts
 
 
-def render_frame(sim: ToySim, trail, goal, banner, banner_color) -> Image.Image:
+def render_frame(sim: ToySim, trail, goal, banner, banner_color, nav_status) -> Image.Image:
     img = Image.new("RGB", (SIZE, SIZE), BG)
     d = ImageDraw.Draw(img)
     _grid(d)
@@ -111,7 +113,7 @@ def render_frame(sim: ToySim, trail, goal, banner, banner_color) -> Image.Image:
 
     # banner
     d.text((12, 10), banner, fill=banner_color)
-    d.text((12, 26), f"nav_status: {sim.status}", fill=WHITE)
+    d.text((12, 26), f"nav_status: {nav_status}", fill=WHITE)
     return img
 
 
@@ -123,13 +125,13 @@ def main() -> int:
     trail: list[tuple[float, float]] = []
 
     # (banner, action, seconds) — mirrors examples/nav_demo_driver.py
-    GOAL, VEL, STOP, ESTOP, IDLE = "goal", "vel", "stop", "estop", "idle"
+    GOAL, STOP, ESTOP, IDLE = "goal", "stop", "estop", "idle"
     phases = [
         ("idle — static map + obstacles", (IDLE, None), 1.0),
         ("go_to_pose -> A (2.0, 0.0)", (GOAL, (2.0, 0.0)), 7.0),
         ("go_to_pose -> B (2.0, 2.0)", (GOAL, (2.0, 2.0)), 7.0),
-        ("go_to_pose -> C (-1.0, 2.0)", (GOAL, (-1.0, 2.0)), 9.0),
-        ("set_velocity -> spin 1.0 rad/s", (VEL, (0.0, 1.0)), 3.0),
+        ("go_to_pose -> C (-1.0, 2.0), facing -x", (GOAL, (-1.0, 2.0, math.pi)), 9.0),
+        ("go_to_pose -> turn around in place at C", (GOAL, (-1.0, 2.0, 0.0)), 3.0),
         ("stop", (STOP, None), 1.5),
         ("go_to_pose -> origin (0.0, 0.0)", (GOAL, (0.0, 0.0)), 2.5),
         ("robot.estop -- base halted", (ESTOP, None), 2.5),
@@ -146,16 +148,16 @@ def main() -> int:
     goal = None
     n_frames = 0
     estopped = False
+    ended = None  # how the last goal ended, as Dora Nav reports it
     for banner, (kind, arg), secs in phases:
         if kind == GOAL:
             sim.set_goal(*arg)
-            goal = arg
-        elif kind == VEL:
-            sim.set_velocity(*arg)
-            goal = None
+            goal = arg[:2]
+            ended = None
         elif kind == STOP:
-            sim.set_velocity(0.0, 0.0)
+            sim.cancel()
             goal = None
+            ended = "CANCELED (user)"
         elif kind == ESTOP:
             sim.cancel()
             goal = None
@@ -167,7 +169,15 @@ def main() -> int:
             if not estopped:
                 sim.step(DT)
                 trail.append((sim.x, sim.y))
-            img = render_frame(sim, trail, goal, banner, color)
+            if estopped:
+                status = "ESTOP (release at the robot)"
+            elif sim.status == "following":
+                status = "ACTIVE"
+            elif sim.status == "arrived":
+                status = "SUCCEEDED"
+            else:
+                status = ended or "null"
+            img = render_frame(sim, trail, goal, banner, color, status)
             ff.stdin.write(img.tobytes())
             n_frames += 1
 

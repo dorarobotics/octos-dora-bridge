@@ -52,10 +52,7 @@ nodes:
     env: { TOY_SIM_DT: "0.05", DISPLAY: ":0" }
     inputs:
       tick: dora/timer/millis/50
-      goal: nav_base/dora_nav_goal
-      cancel: nav_base/dora_nav_cancel
-      cmd_vel: nav_base/dora_nav_cmd_vel
-    outputs: [pose, status, obstacles]
+    outputs: [pose, status, obstacles, goal]
 
   - id: nav_base
     path: ./venv-python
@@ -67,10 +64,7 @@ nodes:
       LOG_LEVEL: INFO
     inputs:
       cmd_request: bridge/cmd_request
-      dora_nav_pose: toy_sim/pose
-      dora_nav_status: toy_sim/status
-      dora_nav_obstacles: toy_sim/obstacles
-    outputs: [cmd_response, capabilities, state, safety_event, dora_nav_goal, dora_nav_cancel, dora_nav_cmd_vel]
+    outputs: [cmd_response, capabilities, state, safety_event]
 
   - id: rerun_viz
     path: ./venv-python
@@ -80,7 +74,7 @@ nodes:
       pose: toy_sim/pose
       obstacles: toy_sim/obstacles
       status: toy_sim/status
-      goal: nav_base/dora_nav_goal
+      goal: toy_sim/goal
       safety_event: nav_base/safety_event
     outputs: [ready]
 

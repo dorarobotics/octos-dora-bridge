@@ -8,8 +8,8 @@
 
 
 This stands up the **nav-base** mobile-navigation skill so you can drive a base from
-**octos chat** with **no robot, no GPU, no SLAM stack** — fake localization/planner (or a
-kinematic toy sim) stand in for [dora-nav](https://github.com/bobdingAI/dora-nav). It also
+**octos chat** with **no robot, no GPU, no SLAM stack** — a kinematic toy sim stands in for
+[Dora Nav](https://github.com/dora-rs/DORA_NAV), serving its navigation interface. It also
 covers the **live Rerun visualization** (the blue-robot top-down map).
 
 ```
@@ -19,11 +19,11 @@ You (octos chat):  "go to the kitchen, then come back"
 octos-dora-bridge        (SPEC ⇄ HTTP, FastAPI on :8769)
         │  dora cmd_request / cmd_response
         ▼
-nav-base-dora-node       (SPEC-VENDOR-NODE-V1 adapter)
-        │  dora topics: goal / cancel / cmd_vel ↕ pose / status / obstacles
+nav-base-dora-node       (SPEC-VENDOR-NODE-V1 adapter, nav-base 0.2+)
+        │  JSON over UDP 127.0.0.1:9999: Dora Nav's navigation interface v1
         ▼
-fake_localization + fake_planner   (sim)      ──►  optional Rerun viewer
-   └─ or dora-nav real binaries (hardware)
+toy_sim   (sim: a kinematic stand-in serving that interface)  ──►  optional Rerun viewer
+   └─ or Dora Nav itself (hardware: its own dataflow, its own dora version)
 ```
 
 > This is the **bridge + skill + viz** quick start. For the deep dora-1.0.1 mechanics and
@@ -35,7 +35,7 @@ fake_localization + fake_planner   (sim)      ──►  optional Rerun viewer
 
 | Layer | Sim (this doc) | Hardware |
 |---|---|---|
-| Localization / planning | `examples/fake_localization.py` + `fake_planner.py` (or the toy sim for viz) | dora-nav real binaries |
+| Localization / planning | `examples/nav_toy_sim.py` (stands in for Dora Nav, started armed) | Dora Nav (its own dataflow on the robot) |
 | Vendor node | `nav-base-dora-node` (SPEC adapter) | same |
 | Bridge | `octos_spec_bridge` on `:8769` | same |
 | Skill | `skills/nav-base/SKILL.md` (tools auto-discovered from the advert) | same |
@@ -120,7 +120,7 @@ cp -r ~/octos-deploy/octos-dora-bridge/skills/nav-base ~/.octos/skills/nav-base
 octos skills list        # -> nav-base + its verbs
 ```
 
-**Start the bridge dataflow** (ships with `fake_localization` + `fake_planner` → no robot):
+**Start the bridge dataflow** (ships with `toy_sim` standing in for Dora Nav → no robot):
 
 ```bash
 cd ~/octos-deploy/octos-dora-bridge
@@ -131,7 +131,7 @@ curl -fsS http://127.0.0.1:8769/healthz         # -> ok
 ```
 
 > **Maps & waypoints (what the node actually reads).** In sim, **no map file is needed** —
-> pose and obstacles arrive from the fake nodes' dora streams, not from disk. The node only
+> the pose comes from `toy_sim` over Dora Nav's navigation interface, not from disk. The node only
 > reads `WAYPOINTS_PATH` (default `load_path.yml`), and **only** when you call
 > `go_to_named`. `NAV_FAKE_MAP=1` is just a preflight bypass — it lets octos's `init` hook
 > start without a `load_path.yml` present; the node does not consume it. To use named goals,
@@ -141,7 +141,8 @@ curl -fsS http://127.0.0.1:8769/healthz         # -> ok
 > kitchen: { x: 2.0, y: 1.0, theta: 0.0 }
 > dock:    { x: 0.0, y: 0.0, theta: 0.0 }
 > ```
-> `go_to_pose` / `get_pose` / `set_velocity` / `stop` need no waypoints file.
+> `go_to_pose` / `get_pose` / `stop` need no waypoints file. (The SPEC
+> `position`/`orientation` shape works too, as in `nav-base-dora-node/examples/waypoints.yaml`.)
 
 **Drive it from chat:**
 
@@ -153,17 +154,19 @@ octos chat
 > stop
 ```
 
-> `go_to_pose`/`go_to_named` return OK once the goal is **queued**, not when the base
-> **arrives** — watch the `state` stream for `nav_status` transitions.
+> `go_to_pose`/`go_to_named` return OK once Dora Nav (here `toy_sim`) **accepted** the
+> goal, not when the base **arrives** — watch the `state` stream for `nav_status`
+> (`ACTIVE` → `SUCCEEDED`): `get_state` returns it as `data.stream.nav_status`.
 
 ---
 
 ## 6. Visualization (Rerun top-down map)
 
-The visual demo swaps `fake_localization`+`fake_planner` for a single **kinematic toy sim**
-(`examples/nav_toy_sim.py`, a unicycle stand-in — *not* dora-nav) plus a **Rerun viewer**
-(`examples/nav_rerun_viz.py`). The viewer subscribes to the same dora streams the node
-drives, so **what you see is exactly what the nav verbs did over octos HTTP** — not a replay.
+The visual demo adds a **Rerun viewer** (`examples/nav_rerun_viz.py`) to the same
+**kinematic toy sim** (`examples/nav_toy_sim.py`, a unicycle stand-in for Dora Nav — *not*
+Dora Nav). nav-base drives the toy sim through Dora Nav's navigation interface, and the
+viewer subscribes to the toy sim's pose / goal / status streams, so **what you see is
+exactly what the nav verbs did over octos HTTP** — not a replay.
 
 ### What's drawn (top-down world frame)
 
@@ -187,7 +190,7 @@ bash scripts/run-nav-viz.sh
 ```
 It boots `toy_sim + rerun_viz + nav_base + bridge`, waits for `:8769/healthz`, then runs
 `examples/nav_demo_driver.py` — a **scripted skill sequence over octos HTTP**: drive to a
-couple of goals, `set_velocity` spin in place (1.0 rad/s, 3 s), `stop`, head back toward the
+couple of goals, turn around in place (a goal with a heading), `stop`, head back toward the
 origin, then `robot.estop` mid-drive (the base halts immediately and an estop event appears
 on the banner). Ctrl-C tears down.
 
@@ -203,7 +206,7 @@ NAV_BRIDGE_URL=http://127.0.0.1:8769 python examples/nav_demo_driver.py
 
 When there's no X display (CI, plain SSH, a Mac), render the same scene to a video with
 `examples/nav_render_mp4.py`. It drives the pure `ToySim` kinematics through the identical
-scripted sequence (A→B→C, spin, stop, origin, ESTOP) and pipes frames to ffmpeg — **no
+scripted sequence (A→B→C, turn around, stop, origin, ESTOP) and pipes frames to ffmpeg — **no
 dora, no rerun, no display**. This is the same offline fallback used for the LeKiwi sim.
 
 ```bash
@@ -227,12 +230,12 @@ A pre-rendered copy lives at `skills/nav-base/nav_base_demo.mp4`.
 
 ## 7. Real hardware
 
-Swap the two fake nodes for dora-nav's real binaries in the dataflow, and set
-`WAYPOINTS_PATH` to your site's waypoints. The **map is consumed by dora-nav**, not by this
-node — `nav-base-dora-node` just relays goals/velocity downstream and reads the
-pose/status/obstacle streams back, so its tools and the skill are identical between sim and
-hardware; only the localization/planning source changes. See `nav-base-dora-node/deploy.md`
-Milestone B.
+Drop `toy_sim` from the dataflow: Dora Nav runs in its own dataflow on the robot's
+computer and serves the same interface on `127.0.0.1:9999`, so the octos dataflow (bridge +
+nav_base) runs on that computer too. Arm Dora Nav at the robot (applications cannot), and set
+`WAYPOINTS_PATH` to your site's waypoints. The **map is consumed by Dora Nav**, not by this
+node — `nav-base-dora-node` sends goals and reads Dora Nav's status, so its tools and the
+skill are identical between sim and hardware. See `nav-base-dora-node/deploy.md` Milestone B.
 
 ---
 
@@ -244,7 +247,9 @@ Milestone B.
 | `PoisonError` in a node on startup | `ZENOH_CONFIG` scouting-off not set on a multi-NIC box (§4). |
 | `preflight` fails | provide `load_path.yml` (copy `examples/waypoints.yaml`) or set `NAV_FAKE_MAP=1`. |
 | Rerun viewer never opens | not on a display host — set `DISPLAY=:0` inside a desktop session; confirm `rerun-sdk` is installed. |
-| `go_to_named` → INVALID_PARAMS | waypoint name not in the `WAYPOINTS_PATH` YAML. |
+| `go_to_named` → INVALID_PARAMS | waypoint name not in the `WAYPOINTS_PATH` YAML, or the entry is neither `{x, y, theta}` nor `position`/`orientation`. |
+| `VENDOR_ERROR` with `dora_nav_result: not_armed` | Dora Nav (or `toy_sim`) is not armed — arm it at the robot. A restarted `toy_sim` starts armed. |
+| `VENDOR_ERROR` with `dora_nav_result: unreachable` | nothing answers on `127.0.0.1:9999` — `toy_sim` (sim) or Dora Nav (hardware) is not running. |
 | octos chat works but base doesn't move | check the bridge dataflow is up (`curl :8769/healthz`) and `octos serve` inherited the env. |
 
 ---
@@ -252,6 +257,6 @@ Milestone B.
 ## Why heavier than aka00
 
 aka00 talks plain HTTP to its board — pure-Python, runs anywhere, fake = a 40-line server.
-nav-base runs a **dora dataflow** (vendor node + planner/localization + bridge), so it
+nav-base runs a **dora dataflow** (vendor node + Dora Nav or its toy stand-in + bridge), so it
 needs the version-pinned dora-1.0.1 Linux stack. The payoff: it rides the same
 SPEC-VENDOR-NODE-V1 bridge as every other robot, and gets the Rerun visualization for free.

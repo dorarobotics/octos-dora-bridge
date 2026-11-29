@@ -105,12 +105,12 @@ def test_each_dataflow_yaml_has_canonical_two_node_shape() -> None:
         path = DATAFLOWS / DATAFLOW_FILES[robot]
         df = yaml.safe_load(path.read_text())
         nodes = df["nodes"]
-        # nav-base uses 4 nodes (nav_base, fake_localization, fake_planner, bridge);
+        # nav-base uses 3 nodes (nav_base, toy_sim — the Dora Nav stand-in — and bridge);
         # ur5e uses 8 nodes (mujoco_sim, planning_scene, planner, ik_solver,
         # trajectory_executor, gripper_merge, moveit_arm, bridge) for sim;
         # others use canonical 2-node shape (vendor + bridge).
         if robot == "nav-base":
-            expected_node_count = 4
+            expected_node_count = 3
         elif robot == "ur5e":
             expected_node_count = 8
         else:
@@ -119,9 +119,9 @@ def test_each_dataflow_yaml_has_canonical_two_node_shape() -> None:
         node_ids = {n["id"] for n in nodes}
         assert "bridge" in node_ids, f"{robot} dataflow missing 'bridge' node"
         # Find the vendor node (not bridge, and skip non-vendor nodes like
-        # fake_localization, fake_planner, mujoco_sim, planning_scene, planner,
-        # ik_solver, trajectory_executor, gripper_merge which are support nodes).
-        excluded_ids = {"bridge", "fake_localization", "fake_planner",
+        # toy_sim, mujoco_sim, planning_scene, planner, ik_solver,
+        # trajectory_executor, gripper_merge which are support nodes).
+        excluded_ids = {"bridge", "toy_sim",
                        "mujoco_sim", "planning_scene", "planner", "ik_solver",
                        "trajectory_executor", "gripper_merge"}
         vendor_node = next(
