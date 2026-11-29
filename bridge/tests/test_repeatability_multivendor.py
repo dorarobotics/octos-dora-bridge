@@ -85,11 +85,12 @@ UR5E_ADVERT = {
     ],
 }
 
-NAV_BASE_ADVERT = {
+NAV_BASE_ADVERT = {  # nav-base-dora-node 0.2 (Dora Nav's navigation interface v1)
     "spec_version": "1.0.0",
     "vendor": "dora_nav",
     "model": "base",
     "robot_id": "nav-base-001",
+    "safety": {"heartbeat_timeout_ms": 1000},
     "commands": [
         {"verb": "robot.heartbeat", "safety_tier": "emergency_override"},
         {"verb": "robot.estop", "safety_tier": "emergency_override"},
@@ -97,10 +98,10 @@ NAV_BASE_ADVERT = {
         {"verb": "robot.get_capabilities", "safety_tier": "emergency_override"},
         {"verb": "vendor.dora_nav.base.go_to_pose", "safety_tier": "emergency_override"},
         {"verb": "vendor.dora_nav.base.go_to_named", "safety_tier": "emergency_override"},
-        {"verb": "vendor.dora_nav.base.set_velocity", "safety_tier": "emergency_override"},
         {"verb": "vendor.dora_nav.base.stop", "safety_tier": "emergency_override"},
         {"verb": "vendor.dora_nav.localization.get_pose", "safety_tier": "emergency_override"},
-        {"verb": "vendor.dora_nav.map.get_obstacles", "safety_tier": "emergency_override"},
+        {"verb": "vendor.dora_nav.localization.set_initial_pose",
+         "safety_tier": "emergency_override"},
     ],
 }
 

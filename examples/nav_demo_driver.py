@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Scripted nav-base skill demo — drives the toy sim through octos HTTP.
 
-Watch the rerun window: the blue robot box drives to each goal, spins on a
-velocity command, stops, and finally halts on an estop. Every action here is a
-real octos tool call (POST /tools/<verb>) against the nav-base bridge on :8769.
+Watch the rerun window: the blue robot box drives to each goal, turns around in
+place (a goal with a heading), stops, and finally halts on an estop. Every action
+here is a real octos tool call (POST /tools/<verb>) against the nav-base bridge on
+:8769; nav-base passes them to the toy sim over Dora Nav's navigation interface.
 """
 from __future__ import annotations
 
+import math
 import os
 import sys
 import time
@@ -17,14 +19,15 @@ from _demo_common import call, check, detail, require_healthz, say  # noqa: E402
 BASE = os.environ.get("NAV_BRIDGE_URL", "http://127.0.0.1:8769")
 
 
-def _pose(x: float, y: float) -> dict:
-    return {"position": [x, y, 0.0], "orientation": [0.0, 0.0, 0.0, 1.0]}
+def _pose(x: float, y: float, yaw: float = 0.0) -> dict:
+    q = [0.0, 0.0, math.sin(yaw / 2), math.cos(yaw / 2)]  # heading as a quaternion
+    return {"position": [x, y, 0.0], "orientation": q}
 
 
-def _goto(x: float, y: float, label: str, settle: float = 6.0) -> None:
+def _goto(x: float, y: float, label: str, settle: float = 6.0, yaw: float = 0.0) -> None:
     say(f"go_to_pose → {label} ({x}, {y})")
-    check(call(BASE, "vendor.dora_nav.base.go_to_pose", pose=_pose(x, y), control_source="demo"),
-          "go_to_pose")
+    check(call(BASE, "vendor.dora_nav.base.go_to_pose", pose=_pose(x, y, yaw),
+               control_source="demo"), "go_to_pose")
     detail("…driving (watch rerun)…")
     time.sleep(settle)
     pose = call(BASE, "vendor.dora_nav.localization.get_pose")
@@ -39,18 +42,10 @@ def main() -> int:
     verbs = [c["verb"] for c in caps.get("data", {}).get("commands", [])]
     detail(f"{len(verbs)} verbs advertised")
 
-    say("get_obstacles (static map)")
-    obs = check(call(BASE, "vendor.dora_nav.map.get_obstacles"), "get_obstacles")
-    detail(f"obstacles: {obs.get('data', {}).get('obstacles')}")
-
     _goto(2.0, 0.0, "waypoint A", settle=7)
     _goto(2.0, 2.0, "waypoint B", settle=7)
-    _goto(-1.0, 2.0, "waypoint C", settle=9)
-
-    say("set_velocity → spin in place (angular 1.0 rad/s) for 3s")
-    check(call(BASE, "vendor.dora_nav.base.set_velocity", linear=0.0, angular=1.0,
-               control_source="demo"), "set_velocity")
-    time.sleep(3)
+    _goto(-1.0, 2.0, "waypoint C", settle=9, yaw=math.pi)
+    _goto(-1.0, 2.0, "turn around in place at C", settle=3, yaw=0.0)
 
     say("stop")
     check(call(BASE, "vendor.dora_nav.base.stop"), "stop")

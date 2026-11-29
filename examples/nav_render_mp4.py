@@ -123,13 +123,13 @@ def main() -> int:
     trail: list[tuple[float, float]] = []
 
     # (banner, action, seconds) — mirrors examples/nav_demo_driver.py
-    GOAL, VEL, STOP, ESTOP, IDLE = "goal", "vel", "stop", "estop", "idle"
+    GOAL, STOP, ESTOP, IDLE = "goal", "stop", "estop", "idle"
     phases = [
         ("idle — static map + obstacles", (IDLE, None), 1.0),
         ("go_to_pose -> A (2.0, 0.0)", (GOAL, (2.0, 0.0)), 7.0),
         ("go_to_pose -> B (2.0, 2.0)", (GOAL, (2.0, 2.0)), 7.0),
-        ("go_to_pose -> C (-1.0, 2.0)", (GOAL, (-1.0, 2.0)), 9.0),
-        ("set_velocity -> spin 1.0 rad/s", (VEL, (0.0, 1.0)), 3.0),
+        ("go_to_pose -> C (-1.0, 2.0), facing -x", (GOAL, (-1.0, 2.0, math.pi)), 9.0),
+        ("go_to_pose -> turn around in place at C", (GOAL, (-1.0, 2.0, 0.0)), 3.0),
         ("stop", (STOP, None), 1.5),
         ("go_to_pose -> origin (0.0, 0.0)", (GOAL, (0.0, 0.0)), 2.5),
         ("robot.estop -- base halted", (ESTOP, None), 2.5),
@@ -149,12 +149,9 @@ def main() -> int:
     for banner, (kind, arg), secs in phases:
         if kind == GOAL:
             sim.set_goal(*arg)
-            goal = arg
-        elif kind == VEL:
-            sim.set_velocity(*arg)
-            goal = None
+            goal = arg[:2]
         elif kind == STOP:
-            sim.set_velocity(0.0, 0.0)
+            sim.cancel()
             goal = None
         elif kind == ESTOP:
             sim.cancel()

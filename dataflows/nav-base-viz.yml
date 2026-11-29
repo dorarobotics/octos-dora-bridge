@@ -1,10 +1,10 @@
 # Visual nav-base demo: octos (HTTP :8769) -> nav-base-dora-node -> a kinematic
-# toy sim -> a live rerun top-down viewer. Same nav_base + bridge as
-# nav-base-bridge.yaml; fake_localization + fake_planner are replaced by a single
-# moving toy sim (examples/nav_toy_sim.py) and a rerun viewer (examples/nav_rerun_viz.py).
+# toy sim -> a live rerun top-down viewer. Same nav_base + bridge + toy sim as
+# nav-base-bridge.yaml, plus a rerun viewer (examples/nav_rerun_viz.py).
 #
-# The toy sim is NOT dora-nav — it's a unicycle stand-in so the nav-base verbs have
-# something visible to drive. Run from the octos-dora-bridge dir on a host with a
+# The toy sim is NOT Dora Nav — it's a unicycle stand-in serving Dora Nav's
+# navigation interface v1 on 127.0.0.1:9999, so the nav-base verbs have something
+# visible to drive. Run from the octos-dora-bridge dir on a host with a
 # display (epyc remote desktop, DISPLAY=:0). Needs rerun-sdk + numpy in bridge/.venv.
 #
 # Usage:
@@ -17,15 +17,14 @@ nodes:
     args: ../examples/nav_toy_sim.py
     env:
       TOY_SIM_DT: "0.05"
+      DORA_NAV_PORT: "9999"
     inputs:
       tick: dora/timer/millis/50
-      goal: nav_base/dora_nav_goal
-      cancel: nav_base/dora_nav_cancel
-      cmd_vel: nav_base/dora_nav_cmd_vel
     outputs:
       - pose
       - status
       - obstacles
+      - goal
 
   - id: nav_base
     path: ./venv-python
@@ -34,20 +33,15 @@ nodes:
       ROBOT_ID: nav-base-001
       WAYPOINTS_PATH: "load_path.yml"
       HEARTBEAT_TIMEOUT_MS: "0"     # disabled for sim (no heartbeat client)
+      DORA_NAV_API: "127.0.0.1:9999"
       LOG_LEVEL: INFO
     inputs:
       cmd_request: bridge/cmd_request
-      dora_nav_pose: toy_sim/pose
-      dora_nav_status: toy_sim/status
-      dora_nav_obstacles: toy_sim/obstacles
     outputs:
       - cmd_response
       - capabilities
       - state
       - safety_event
-      - dora_nav_goal
-      - dora_nav_cancel
-      - dora_nav_cmd_vel
 
   - id: rerun_viz
     path: ./venv-python
@@ -58,7 +52,7 @@ nodes:
       pose: toy_sim/pose
       obstacles: toy_sim/obstacles
       status: toy_sim/status
-      goal: nav_base/dora_nav_goal
+      goal: toy_sim/goal
       safety_event: nav_base/safety_event
     outputs:
       - ready
